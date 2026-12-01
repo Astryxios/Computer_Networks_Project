@@ -36,9 +36,22 @@ def run(port,remote=None):
         while peers[2] in t.peers() and time.monotonic()<end: t.recv(.05)
         t.send(peers[0],b'healthy'); check(7,peers[2] not in t.peers() and wait(t,1,10)==[(peers[0],b'healthy')])
         if remote:
-            p=t.connect(remote,port); result=subprocess.check_output(['ping','-c','5',remote],text=True); avg=float(re.search(r'=\s*[\d.]+/([\d.]+)/',result).group(1))
-            for _ in range(10): t.send(p,b'RTT'); wait(t,1,10)
-            rtt=t.stats(p)['rtt_ms']; print(f'ping average={avg} ms; transport={rtt:.3f} ms'); check(8,avg/2<=rtt<=avg*2)
+            try:
+                result = subprocess.check_output(['ping','-4','-c','5','-W','2',remote], text=True, timeout=20)
+                avg = float(re.search(r'=\s*[\d.]+/([\d.]+)/', result).group(1))
+                p = t.connect(remote, port)
+                for i in range(30):
+                    if p not in t.peers():
+                        raise RuntimeError('remote peer disconnected')
+                    data = f'RTT:{i}'.encode()
+                    t.send(p, data)
+                    if wait(t, 1, 10) != [(p, data)]:
+                        raise RuntimeError('missing or incorrect echo')
+                rtt = t.stats(p)['rtt_ms']
+                print(f'ping average={avg} ms; transport={rtt:.3f} ms')
+                check(8, rtt > 0 and avg/2 <= rtt <= avg*2)
+            except (OSError, subprocess.SubprocessError, AttributeError, ValueError, KeyError, RuntimeError) as exc:
+                print(f'Case 8: FAIL - {exc}', flush=True)
         else: print('Case 8: NOT RUN (requires remote cluster)')
     finally:
         t.close()
