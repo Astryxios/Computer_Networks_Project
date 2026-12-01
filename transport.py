@@ -39,7 +39,10 @@ class Transport:
                 if i is None or s!=self.session: continue
                 p=self.p[i]; q=p['pending']
                 if q and n==p['tx']:
-                    p['stats']['rtt_ms']=(time.monotonic()-q[3])*1000
+                    if q[2] == 0:
+                        sample = (time.monotonic() - q[3]) * 1000
+                        previous = p['stats']['rtt_ms']
+                        p['stats']['rtt_ms'] = sample if previous == 0 else 0.875 * previous + 0.125 * sample
                     p['tx']+=1; p['pending']=None
                 continue
             if k==3:
